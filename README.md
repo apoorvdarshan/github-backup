@@ -18,8 +18,8 @@ runners run the scheduled job; no Mac, local cron, or self-hosted runner is need
   platform-specific: a GitHub-signed commit can remain Unverified on GitLab.
   Backup jobs never rewrite or re-sign source history to change that badge.
 - Issues, merge requests, CI, wiki, packages, and routine emails are disabled on
-  backup projects, except the private package registry for the approved Scrapy
-  bundle below. This GitHub repository alone runs backup automation.
+  backup projects, except the private package registry for the approved bundle
+  exceptions below. This GitHub repository alone runs backup automation.
 - Branches and tags deleted on GitHub are deleted from the backup too. Source
   renames are matched by stable GitHub repository ID. Unrelated destinations are
   never overwritten or deleted. A new source whose name is still used in GitLab is
@@ -132,13 +132,18 @@ tag. Recovery tags preserve prior tips, including rewritten history. To migrate
 development to GitLab, disable the backup schedule first, then restore the desired
 project features and update your Git remotes. Never develop in an active backup.
 
-### Scrapy bundle exception
+### Bundle exceptions
 
-The Scrapy fork (GitHub source ID `1287169174`) contains an old malformed author
-email that GitLab rejects during both Git push and native import. With the owner's
-approval, it is stored as an exact Git bundle in that private project's package
-registry instead. Its GitLab repository stays empty; it is not a normal Git mirror.
-No commits are rewritten or re-signed.
+Two forks contain an old malformed commit that GitLab rejects during Git push:
+
+- Scrapy (GitHub source ID `1287169174`): a malformed author email, also
+  rejected by GitLab's native import.
+- Dropwizard Metrics (GitHub source ID `1490955932`): a malformed
+  author/committer date.
+
+With the owner's approval, each is stored as an exact Git bundle in its private
+project's package registry instead. Its GitLab repository stays empty; it is not a
+normal Git mirror. No commits are rewritten or re-signed.
 
 Each distinct set of source branches/tags gets an immutable `git-history` package
 version derived from their SHA-256 digest. The job uploads `repository.bundle`,
@@ -147,7 +152,7 @@ actually restores the downloaded bundle, and compares all original refs before
 publishing `manifest.json` as the completion marker. Later unchanged runs check
 the manifest and GitLab's stored file checksums. Previous versions are retained.
 
-Open the Scrapy project's **Deploy > Package registry**, choose the package version
+Open the affected project's **Deploy > Package registry**, choose the package version
 recorded in the latest backup report, and download its files. Check the SHA-256
 values against `manifest.json`, then restore without checking out source code:
 
@@ -157,7 +162,7 @@ git -c fetch.fsckObjects=false clone --mirror repository.bundle scrapy.git
 
 The special clone option permits the already-known malformed history; original
 object IDs remain intact. If `lfs.tar` is present, extract its `objects` directory
-under `scrapy.git/lfs/`. To move to a host that rejects the malformed commit, an
+under `scrapy.git/lfs/` (use `metrics.git` in both places for Metrics). To move to a host that rejects the malformed commit, an
 exact normal push will still fail; keep the bundle or explicitly choose a separate
 history-repair migration. Never mistake a rewritten migration for this exact backup.
 
@@ -177,7 +182,7 @@ is verified by real cloud backup runs rather than mocked local tests.
 
 A successful live backup requires `report.json` to contain one successful result
 per source repository, no `deletion_errors`, and `complete: true`. The public
-Actions artifact records source IDs, destination links, backup format, the Scrapy
+Actions artifact records source IDs, destination links, backup format, each
 bundle package version, and `deleted_missing_sources` (backups deleted in that run).
 
 ## License

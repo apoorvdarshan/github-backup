@@ -30,9 +30,10 @@ NAMESPACE_PATH = os.environ.get("GITLAB_NAMESPACE_PATH", "apoorvdarshan")
 RUN_ID = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 RECOVERY = "refs/tags/backup-history/"
 CONTEXT = threading.local()
-# Explicitly approved exception: GitLab rejects a historical malformed email.
+# Explicitly approved exceptions: GitLab rejects a historical malformed commit
+# (Scrapy: author email; Dropwizard Metrics: author/committer date).
 # Keep the original objects in a restorable bundle, never rewrite their history.
-BUNDLE_SOURCE_IDS = {1287169174}
+BUNDLE_SOURCE_IDS = {1287169174, 1490955932}
 
 
 class BackupError(Exception):
