@@ -1,41 +1,15 @@
 # GitHub backup
 
-Every day, GitHub Actions copies the branches, tags, reachable Git history and
-LFS objects of every repository owned by `apoorvdarshan` to private GitLab
-projects. That includes forks, archived repositories and private repositories.
-New repositories are picked up automatically. No local machine or self-hosted
-runner is needed.
+Private, cloud-only backups of all repositories owned by `apoorvdarshan` on GitHub,
+including forks, archived repositories, and private repositories. GitHub Actions hosted
+runners run the scheduled job; no Mac, local cron, or self-hosted runner is needed.
 
-> [!WARNING]
-> **Deletions propagate.** Deleting a branch or tag creates no recovery tag.
-> Losing token access to a private repository can look like deleting it.
-> **Backup metadata is public:** Actions logs and reports include private
-> repository names, IDs and destination links. See [Scope and limits](#scope-and-limits).
+## Behavior
 
-## Check a backup
-
-Open the latest [backup run](https://github.com/apoorvdarshan/github-backup/actions/workflows/backup.yml)
-and download **backup-report** within 14 days. In `report.json`, check that
-`complete` is `true`, then find the repository in `results` and follow its
-`destination` link. For `git-bundle` results, use the [package restore instructions](#bundle-exceptions).
-
-| Workflow | When it runs | What it checks |
-| --- | --- | --- |
-| [Back up GitHub to GitLab](.github/workflows/backup.yml) | Daily at 20:47 UTC (02:17 IST the next day), or manually | Runs the tests, copies changes and verifies each destination |
-| [Backup health](.github/workflows/check.yml) | Every six hours, or manually | Looks for a successful backup on `main` within the last 30 hours |
-| [Backup tests](.github/workflows/tests.yml) | Manually | Exercises safeguards without backup credentials or live writes |
-
-To try the safeguards locally with Python 3 and Git, run this from the repository root:
-
-```sh
-python3 -m unittest discover -s tests -v
-```
-
-## How the mirror works
-
-- The daily schedule is `47 20 * * *` UTC. GitHub may delay queued runs.
-  The job paginates the GitHub API and checks the account identity and
-  destination personal namespace before writing.
+- Daily schedule: `47 20 * * *` UTC, about 02:17 Asia/Kolkata the next day
+  (GitHub can queue/delay runs).
+  New repositories are discovered automatically by paginating
+  the GitHub API. API identity and destination personal namespace are checked before writing.
 - Each source has a separate **private** project directly under `gitlab.com/apoorvdarshan`.
   GitHub visibility, settings, source code, and notifications are never changed.
 - All branches, tags, reachable Git history, and Git LFS objects are copied.
@@ -153,19 +127,8 @@ last completed copies even when GitHub is unavailable.
 
 ## Restore
 
-For a regular mirror, clone the private GitLab project into a new directory.
-The current branch gives you the latest mirrored files. To inspect earlier
-tips, including those replaced by a force push, run this inside the clone:
-
-```sh
-git tag --list 'backup-history/*' --sort=-refname
-```
-
-The UTC timestamp identifies the backup run. The rest of the tag name contains
-a hash of the original ref name and the old object ID. Inspect the full tag
-with `git show` before creating a local branch at the commit you need.
-
-To migrate
+Clone the desired backup repository and choose its current branch or a recovery
+tag. Recovery tags preserve prior tips, including rewritten history. To migrate
 development to GitLab, disable the backup schedule first, then restore the desired
 project features and update your Git remotes. Never develop in an active backup.
 
@@ -210,7 +173,7 @@ deletion, including for administrators. Run **Backup tests** manually in GitHub
 Actions. The test workflow receives no backup secrets and
 does not perform live backups. Repository visibility is a separate setting.
 
-The [local tests](#check-a-backup) exercise actual local Git
+Run `python3 -m unittest discover -s tests -v`. Tests exercise actual local Git
 pushes, rewritten-history recovery, deleted-ref mirroring, bundle restore with a
 malformed historical commit, corrupted archive detection, credential isolation,
 redirect authentication, and fresh/stale/missing workflow checks. LFS transport
