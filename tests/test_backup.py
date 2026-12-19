@@ -128,9 +128,28 @@ class SafetyTests(unittest.TestCase):
     def test_timeout_also_terminates_helpers_holding_output_pipes(self):
         script = "import subprocess,sys,time; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(4)']); time.sleep(4)"
         started = time.monotonic()
-        with self.assertRaisesRegex(backup.BackupError, 'timed out'):
+        with self.assertRaisesRegex(backup.CommandTimeout, 'timed out'):
             backup.command([sys.executable, '-c', script], timeout=0.2)
         self.assertLess(time.monotonic() - started, 2)
+
+    def test_remote_refs_recovers_after_timeouts(self):
+        sha = 'a' * 40
+        with patch.object(backup, 'command', side_effect=[
+                backup.CommandTimeout(), backup.CommandTimeout(), f'{sha}\trefs/heads/main\n'
+        ]) as run, patch.object(backup.time, 'sleep') as sleep:
+            self.assertEqual(backup.remote_refs('https://example.invalid/repo', {}),
+                             {'refs/heads/main': sha})
+            self.assertEqual(run.call_count, 3)
+            self.assertEqual([c.args[0] for c in sleep.call_args_list], [2, 4])
+
+    def test_remote_refs_stops_on_persistent_timeout_or_other_failure(self):
+        for url, error, attempts in [('https://example.invalid/repo', backup.CommandTimeout, 3),
+                                     ('https://example.invalid/repo', backup.BackupError, 1),
+                                     ('/local', backup.CommandTimeout, 1)]:
+            with patch.object(backup, 'command', side_effect=error) as run, \
+                    patch.object(backup.time, 'sleep'), self.assertRaises(error):
+                backup.remote_refs(url, {})
+            self.assertEqual(run.call_count, attempts)
 
     def test_shards_cover_every_repository_exactly_once(self):
         repos = [{'id': i} for i in range(319)]

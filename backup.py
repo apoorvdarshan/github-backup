@@ -40,6 +40,10 @@ class BackupError(Exception):
     pass
 
 
+class CommandTimeout(BackupError):
+    pass
+
+
 def api(method, path, data=None, github=False, missing_ok=False):
     token = os.environ["GITHUB_TOKEN" if github else "GITLAB_TOKEN"]
     base = GITHUB if github else GITLAB
@@ -102,7 +106,7 @@ def command(args, cwd=None, env=None, timeout=1200):
             # only Git can leave communicate() waiting forever for those helpers.
             os.killpg(process.pid, signal.SIGKILL)
             process.communicate()
-            raise BackupError(f"{operation} timed out after {timeout} seconds") from None
+            raise CommandTimeout(f"{operation} timed out after {timeout} seconds") from None
     if process.returncode:
         # Output from remotes is untrusted and could echo a credential.
         hints = ['authentication failed', 'http basic: access denied', 'repository not found',
@@ -151,7 +155,21 @@ def remote_refs(url, env):
     result = {}
     # Do not inherit the manager checkout's local CI-job credential configuration.
     with tempfile.TemporaryDirectory(prefix='git-ref-check-') as clean_cwd:
-        output = command(["git", "ls-remote", "--refs", url, "refs/heads/*", "refs/tags/*"], cwd=clean_cwd, env=env, timeout=180)
+        args = ["git", "ls-remote", "--refs", url, "refs/heads/*", "refs/tags/*"]
+        # Retry only read-only network checks. Keep the original total Git time budget.
+        timeouts = (30, 60, 90) if url.startswith("https://") else (180,)
+        for attempt, timeout in enumerate(timeouts, start=1):
+            try:
+                output = command(args, cwd=clean_cwd, env=env, timeout=timeout)
+                break
+            except CommandTimeout:
+                if attempt == len(timeouts):
+                    raise
+                delay = 2 ** attempt
+                print(json.dumps({"event": "ls_remote_timeout_retry", "attempt": attempt + 1,
+                                  "repository": getattr(CONTEXT, "repository", None),
+                                  "delay_seconds": delay}), flush=True)
+                time.sleep(delay)
     for line in output.splitlines():
         sha, ref = line.split("\t", 1)
         if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", sha):
